@@ -82,7 +82,7 @@ impl MpvBackend {
                 (c"sub-gray", c"yes"),
                 (c"keep-open", c"yes"),
                 (c"video-timing-offset", c"0"),
-                (c"hr-seek", c"default"),
+                (c"hr-seek", c"no"),
                 (c"hr-seek-framedrop", c"yes"),
                 (c"demuxer-seekable-cache", c"yes"),
                 (c"demuxer-max-bytes", c"150MiB"),
@@ -203,9 +203,18 @@ impl MpvBackend {
         }
     }
 
+    fn mpv_cmd_async(&self, args: &[&std::ffi::CStr]) {
+        let mut ptrs: Vec<*const std::ffi::c_char> = args.iter().map(|s| s.as_ptr()).collect();
+        ptrs.push(ptr::null());
+        // SAFETY: `ptrs` é array terminado em nulo de strings C válidas; o libmpv copia os argumentos antes de retornar.
+        unsafe {
+            let _ = (self.api.command_async)(self.handle, 0, ptrs.as_ptr());
+        }
+    }
+
     fn command_seek(&self, val: &str, mode: &std::ffi::CStr) {
         if let Ok(c_val) = CString::new(val) {
-            self.mpv_cmd(&[c"seek", &c_val, mode]);
+            self.mpv_cmd_async(&[c"seek", &c_val, mode]);
         }
     }
 }
@@ -286,13 +295,13 @@ impl MediaBackend for MpvBackend {
             }
             PlayerCommand::Seek(pos) => {
                 let target = pos.as_secs_f64().max(0.0);
-                self.command_seek(&format!("{target:.3}"), c"absolute");
+                self.command_seek(&format!("{target:.3}"), c"absolute+keyframes");
                 self.pending_seek = Some((target, Instant::now()));
                 self.cached_status.position = Duration::from_secs_f64(target);
                 self.first_frame_pending = true;
             }
             PlayerCommand::SeekRelative(delta_secs) => {
-                self.command_seek(&format!("{delta_secs:.3}"), c"relative");
+                self.command_seek(&format!("{delta_secs:.3}"), c"relative+keyframes");
                 let current = self
                     .pending_seek
                     .map(|(t, _)| t)
@@ -388,25 +397,12 @@ impl MediaBackend for MpvBackend {
         let (vid_w, vid_h) = self.cached_vid_size;
         let aspect = (vid_w.max(1) as f64) / (vid_h.max(1) as f64);
 
-        // Se há legendas ativas, garante resolução suficiente para rasterização nítida;
-        // caso contrário, adapta-se diretamente à resolução física da viewport (economizando CPU/RAM).
-        let has_subs = self.cached_status.subtitles_visible
-            && self
-                .cached_status
-                .subtitle_tracks
-                .iter()
-                .any(|t| t.selected);
-        let (box_w, box_h) = if has_subs {
-            (
-                (target_size.0 as f64).clamp(1280.0, 2560.0),
-                (target_size.1 as f64).clamp(720.0, 1440.0),
-            )
-        } else {
-            (
-                (target_size.0 as f64).clamp(640.0, 2560.0),
-                (target_size.1 as f64).clamp(360.0, 1440.0),
-            )
-        };
+        // Renderiza na resolução física exata da viewport (mapeamento 1:1 sem downscale fracionário,
+        // mantendo legendas libass e bordas perfeitamente nítidas em qualquer DPI/tamanho de janela).
+        let (box_w, box_h) = (
+            (target_size.0 as f64).clamp(640.0, 2560.0),
+            (target_size.1 as f64).clamp(360.0, 1440.0),
+        );
         let mut fit_w = box_w;
         let mut fit_h = fit_w / aspect;
         if fit_h > box_h {
