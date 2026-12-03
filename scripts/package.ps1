@@ -5,7 +5,9 @@
     Output directory for the packaged release (defaults to 'dist').
 #>
 param (
-    [string]$OutDir = "dist"
+    [string]$OutDir = "dist",
+    [ValidateSet("gpui", "egui")]
+    [string]$Frontend = "gpui"
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,18 +29,31 @@ if ($cargoToml -match 'version\s*=\s*"([^"]+)"') {
 }
 
 # 3. Build release binary
-Write-Host "Compilando Nixo v$version em modo Release (LTO + opt-level=3 + strip)..."
+if ($Frontend -eq "gpui" -and -not (Get-Command "fxc.exe" -ErrorAction SilentlyContinue)) {
+    $fxc = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "fxc.exe" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match "\\x64\\fxc\.exe$" } |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1
+    if ($fxc) {
+        $env:PATH = "$($fxc.DirectoryName);$env:PATH"
+        Write-Host "Windows SDK fxc.exe adicionado ao PATH: $($fxc.DirectoryName)"
+    }
+}
+
+$pkgName = if ($Frontend -eq "gpui") { "nixo-gpui" } else { "nixo-app" }
+$binName = if ($Frontend -eq "gpui") { "nixo-gpui.exe" } else { "nixo.exe" }
+Write-Host "Compilando Nixo v$version ($pkgName) em modo Release (LTO + opt-level=3 + strip)..."
 Push-Location $rootDir
 try {
-    cargo build --release -p nixo-app
+    cargo build --release -p $pkgName
     if ($LASTEXITCODE -ne 0) {
-        throw "Falha ao compilar nixo-app em modo release."
+        throw "Falha ao compilar $pkgName em modo release."
     }
 } finally {
     Pop-Location
 }
 
-$releaseExe = Join-Path $rootDir "target\release\nixo.exe"
+$releaseExe = Join-Path $rootDir "target\release\$binName"
 if (-not (Test-Path $releaseExe)) {
     throw "Executavel nao encontrado em $releaseExe"
 }
@@ -54,7 +69,7 @@ if (Test-Path $stageDir) {
 New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
 Write-Host "Copiando arquivos para $stageDir..."
-Copy-Item $releaseExe -Destination $stageDir
+Copy-Item $releaseExe -Destination (Join-Path $stageDir "nixo.exe")
 Copy-Item $mpvDll -Destination $stageDir
 Copy-Item (Join-Path $rootDir "assets\fonts") -Destination (Join-Path $stageDir "fonts") -Recurse
 Copy-Item (Join-Path $rootDir "README.md") -Destination $stageDir
