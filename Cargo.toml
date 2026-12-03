@@ -3,11 +3,13 @@ resolver = "2"
 members = [
     "crates/nixo-core",
     "crates/nixo-engine",
+    "crates/nixo-shared",
     "crates/nixo-app",
+    "crates/nixo-gpui",
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 authors = ["Nixo Contributors"]
@@ -15,8 +17,11 @@ authors = ["Nixo Contributors"]
 [workspace.dependencies]
 nixo-core = { path = "crates/nixo-core" }
 nixo-engine = { path = "crates/nixo-engine" }
+nixo-shared = { path = "crates/nixo-shared" }
 eframe = { version = "0.31", default-features = false, features = ["wgpu", "default_fonts", "x11", "wayland"] }
 egui = "0.31"
+gpui = "0.2.2"
+smallvec = "1.13"
 rfd = "0.15"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
