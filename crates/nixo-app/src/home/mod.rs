@@ -3,7 +3,7 @@
 mod browser_view;
 mod folders_view;
 mod header;
-mod scanner;
+pub(crate) use nixo_shared::scanner;
 mod thumbnail_manager;
 
 use std::path::PathBuf;
