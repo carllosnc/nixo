@@ -34,6 +34,9 @@ jobs:
             libxcb-shape0-dev \
             libxcb-xfixes0-dev \
             libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libfontconfig1-dev \
+            libvulkan-dev \
             libwayland-dev \
             libmpv-dev
 
@@ -111,6 +114,9 @@ jobs:
             libxcb-shape0-dev \
             libxcb-xfixes0-dev \
             libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libfontconfig1-dev \
+            libvulkan-dev \
             libwayland-dev \
             libmpv-dev
 
@@ -118,7 +124,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build release binary
-        run: cargo build --release -p nixo-app
+        run: cargo build --release -p nixo-gpui
 
       - name: Prepare Linux archive
         run: |
@@ -126,7 +132,8 @@ jobs:
           DIST_DIR="dist"
           BUNDLE="nixo-${TAG_NAME}-linux-x86_64"
           mkdir -p "${DIST_DIR}/${BUNDLE}"
-          cp target/release/nixo "${DIST_DIR}/${BUNDLE}/"
+          cp target/release/nixo-gpui "${DIST_DIR}/${BUNDLE}/nixo"
+          cp -r assets/fonts "${DIST_DIR}/${BUNDLE}/fonts"
           cp README.md "${DIST_DIR}/${BUNDLE}/"
           cp LICENSE "${DIST_DIR}/${BUNDLE}/"
           tar -czf "${DIST_DIR}/${BUNDLE}.tar.gz" -C "${DIST_DIR}" "${BUNDLE}"
