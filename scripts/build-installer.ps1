@@ -26,14 +26,24 @@ if ($cargoToml -match 'version\s*=\s*"([^"]+)"') {
     $version = "0.1.0"
 }
 
-# 3. Always compile release binary to ensure latest changes are packaged
-$releaseExe = Join-Path $rootDir "target\release\nixo.exe"
-Write-Host "Compilando Nixo v$version em modo Release (opt-level=3, LTO)..."
+# 3. Always compile release binary (nixo-gpui) to ensure latest changes are packaged
+if (-not (Get-Command "fxc.exe" -ErrorAction SilentlyContinue)) {
+    $fxc = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "fxc.exe" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match "\\x64\\fxc\.exe$" } |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1
+    if ($fxc) {
+        $env:PATH = "$($fxc.DirectoryName);$env:PATH"
+        Write-Host "Windows SDK fxc.exe adicionado ao PATH: $($fxc.DirectoryName)"
+    }
+}
+
+Write-Host "Compilando Nixo v$version (nixo-gpui) em modo Release (opt-level=3, LTO)..."
 Push-Location $rootDir
 try {
-    cargo build --release -p nixo-app
+    cargo build --release -p nixo-gpui
     if ($LASTEXITCODE -ne 0) {
-        throw "Falha ao compilar nixo-app em modo release."
+        throw "Falha ao compilar nixo-gpui em modo release."
     }
 } finally {
     Pop-Location
