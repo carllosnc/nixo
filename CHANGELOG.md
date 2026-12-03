@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.0] - 2026-12-02
+
+### Added
+- **GPUI Native Frontend (`nixo-gpui`)**: Rewritten desktop UI powered by GPUI and Direct3D 11, reducing RAM usage by ~31%, VRAM by ~22% (with zero texture leaks), and CPU usage by ~54% on 4K HDR playback compared to the previous frontend.
+- **Redesigned Settings Popover**: Standardized Nixo Neutral Design System (`#141416`, `#27272A`, `#2FE50B`), full keyboard navigation (`↑`/`↓`/`←`/`→`/`Enter`/`Backspace`/`Esc`), smooth horizontal slide transitions, persistent open state with confirmation Toasts, and direct top-level access to **Subtitle Style** (including vertical positioning).
+- **Compact Track Select & Picker**: Files with more than 4 subtitle or audio tracks automatically switch to a clean Select trigger with a dedicated scrollable picker and colorful native language flags.
+- **Fluid Responsive OSD & Native Tooltips**: Continuous viewport-aware scaling (`20px–26px` icons) with 4 progressive density tiers (`Full`, `Medium`, `Compact`, `Mini`), optically aligned SVG icons, and native tooltips with keyboard shortcut badges.
+- **Floating Playlist Sidebar**: Elevated floating drawer with smooth 60 FPS enter/exit slide+fade animations, exact scroll tracking, and crisp text truncation.
+
+### Changed
+- **Instant Async Keyframe Seek**: Switched `libmpv` seeks to non-blocking `mpv_command_async` with keyframe seeking, eliminated duplicate seeks on mouse-up, and paused preview thumbnail contention during jumps.
+- **1:1 Physical Viewport Rendering**: Video frames render at exact physical viewport pixels to keep `libass` subtitles razor-sharp without fractional downscale aliasing.
+
 ## [0.1.1] - 2026-11-15
 
 ### Added
