@@ -42,6 +42,8 @@ pub(super) type FnMpvCreate = unsafe extern "C" fn() -> *mut MpvHandle;
 pub(super) type FnMpvInitialize = unsafe extern "C" fn(*mut MpvHandle) -> c_int;
 pub(super) type FnMpvTerminateDestroy = unsafe extern "C" fn(*mut MpvHandle);
 pub(super) type FnMpvCommand = unsafe extern "C" fn(*mut MpvHandle, *const *const c_char) -> c_int;
+pub(super) type FnMpvCommandAsync =
+    unsafe extern "C" fn(*mut MpvHandle, u64, *const *const c_char) -> c_int;
 pub(super) type FnMpvSetOptionString =
     unsafe extern "C" fn(*mut MpvHandle, *const c_char, *const c_char) -> c_int;
 pub(super) type FnMpvSetProperty =
@@ -76,6 +78,7 @@ pub(super) struct MpvApi {
     pub(super) initialize: FnMpvInitialize,
     pub(super) terminate_destroy: FnMpvTerminateDestroy,
     pub(super) command: FnMpvCommand,
+    pub(super) command_async: FnMpvCommandAsync,
     pub(super) set_option_string: FnMpvSetOptionString,
     pub(super) set_property: FnMpvSetProperty,
     pub(super) get_property: FnMpvGetProperty,
@@ -149,6 +152,9 @@ impl MpvApi {
                         let command = *lib
                             .get::<FnMpvCommand>(b"mpv_command\0")
                             .map_err(|e| NixoError::InitError(e.to_string()))?;
+                        let command_async = *lib
+                            .get::<FnMpvCommandAsync>(b"mpv_command_async\0")
+                            .map_err(|e| NixoError::InitError(e.to_string()))?;
                         let set_option_string = *lib
                             .get::<FnMpvSetOptionString>(b"mpv_set_option_string\0")
                             .map_err(|e| NixoError::InitError(e.to_string()))?;
@@ -195,6 +201,7 @@ impl MpvApi {
                             initialize,
                             terminate_destroy,
                             command,
+                            command_async,
                             set_option_string,
                             set_property,
                             get_property,
