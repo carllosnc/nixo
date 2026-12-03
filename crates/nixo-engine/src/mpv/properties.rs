@@ -248,9 +248,8 @@ impl MpvBackend {
         let is_seeking = self.get_flag(c"seeking").unwrap_or(false);
         let pos_secs = if let Some((target_secs, seek_instant)) = self.pending_seek {
             let elapsed = seek_instant.elapsed();
-            let close_enough = (raw_pos_secs - target_secs).abs() <= 1.0;
-            if elapsed < Duration::from_millis(450)
-                && (is_seeking || (!close_enough && elapsed < Duration::from_millis(150)))
+            if elapsed < Duration::from_millis(350)
+                && (is_seeking || elapsed < Duration::from_millis(90))
             {
                 target_secs
             } else {
