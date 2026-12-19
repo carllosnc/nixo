@@ -18,7 +18,7 @@ use super::ffi::{
     MPV_FORMAT_FLAG, MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
     MPV_RENDER_PARAM_INVALID, MPV_RENDER_PARAM_SW_FORMAT, MPV_RENDER_PARAM_SW_POINTER,
     MPV_RENDER_PARAM_SW_SIZE, MPV_RENDER_PARAM_SW_STRIDE, MPV_RENDER_UPDATE_FRAME, MpvApi,
-    MpvRenderContext, MpvRenderParam, on_mpv_render_update,
+    MpvRenderContext, MpvRenderParam, RenderWakeup, on_mpv_render_update_wakeup,
 };
 use super::thumbnail_cache::is_audio_file;
 
@@ -172,11 +172,14 @@ impl PreviewWorker {
                 return;
             }
 
-            let has_update = Arc::new(AtomicBool::new(false));
-            let cb_ctx = Arc::as_ptr(&has_update) as *mut c_void;
+            let wakeup = Arc::new(RenderWakeup {
+                has_update: AtomicBool::new(false),
+                thread: std::thread::current(),
+            });
+            let cb_ctx = Arc::as_ptr(&wakeup) as *mut c_void;
             (api.render_context_set_update_callback)(
                 render_ctx,
-                Some(on_mpv_render_update),
+                Some(on_mpv_render_update_wakeup),
                 cb_ctx,
             );
 
@@ -241,7 +244,7 @@ impl PreviewWorker {
 
                 // 3. Salta imediatamente para o keyframe correspondente no índice (5-15ms)
                 let _ = (api.render_context_update)(render_ctx);
-                has_update.store(false, Ordering::Release);
+                wakeup.has_update.store(false, Ordering::Release);
 
                 if let Ok(sec_cstr) = CString::new(target_sec.to_string()) {
                     let c_seek = c"seek";
@@ -255,13 +258,15 @@ impl PreviewWorker {
                     let _ = (api.command)(handle, args.as_ptr());
                 }
 
-                let render_start = Instant::now();
+                let render_deadline = Instant::now() + Duration::from_millis(90);
                 let mut rendered = false;
 
-                while render_start.elapsed() < Duration::from_millis(90)
-                    && !shared.shutdown.load(Ordering::Acquire)
-                {
-                    let notified = has_update.swap(false, Ordering::AcqRel);
+                while !shared.shutdown.load(Ordering::Acquire) {
+                    let remaining = render_deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    let notified = wakeup.has_update.swap(false, Ordering::AcqRel);
                     if notified {
                         let flags = (api.render_context_update)(render_ctx);
                         if (flags & MPV_RENDER_UPDATE_FRAME) != 0 {
@@ -320,7 +325,7 @@ impl PreviewWorker {
                             }
                         }
                     }
-                    std::thread::sleep(Duration::from_millis(1));
+                    std::thread::park_timeout(remaining.min(Duration::from_millis(15)));
                 }
 
                 if rendered {

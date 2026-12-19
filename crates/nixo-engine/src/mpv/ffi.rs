@@ -64,11 +64,25 @@ pub(super) type FnMpvRenderContextRender =
     unsafe extern "C" fn(*mut MpvRenderContext, *mut MpvRenderParam) -> c_int;
 pub(super) type FnMpvRenderContextFree = unsafe extern "C" fn(*mut MpvRenderContext);
 
+pub(super) struct RenderWakeup {
+    pub(super) has_update: AtomicBool,
+    pub(super) thread: std::thread::Thread,
+}
+
 pub(super) unsafe extern "C" fn on_mpv_render_update(ctx: *mut c_void) {
     if !ctx.is_null() {
         // SAFETY: `ctx` aponta para um `AtomicBool` mantido vivo por `Arc<AtomicBool>` durante toda a vida do contexto de renderização.
         let flag = unsafe { &*(ctx as *const AtomicBool) };
         flag.store(true, Ordering::Release);
+    }
+}
+
+pub(super) unsafe extern "C" fn on_mpv_render_update_wakeup(ctx: *mut c_void) {
+    if !ctx.is_null() {
+        // SAFETY: `ctx` aponta para um `RenderWakeup` mantido vivo por `Arc<RenderWakeup>` durante toda a vida do contexto de renderização.
+        let wakeup = unsafe { &*(ctx as *const RenderWakeup) };
+        wakeup.has_update.store(true, Ordering::Release);
+        wakeup.thread.unpark();
     }
 }
 

@@ -38,6 +38,13 @@ impl NixoGpuiPlayer {
 
         let mut col = div().w_full().flex().flex_col().gap(px(8.0));
 
+        let scroll_y = (-f32::from(self.home_state.scroll_handle.offset().y)).max(0.0);
+        let raw_vp_h = f32::from(self.home_state.scroll_handle.bounds().size.height);
+        let viewport_h = if raw_vp_h <= 1.0 { 1200.0 } else { raw_vp_h };
+        let overscan = 432.0;
+        let vis_top = (scroll_y - overscan).max(0.0);
+        let vis_bottom = scroll_y + viewport_h + overscan;
+
         if content.subdirs.is_empty() && content.files.is_empty() {
             return col.child(
                 div()
@@ -61,7 +68,18 @@ impl NixoGpuiPlayer {
                     .child(t.subfolders_count(content.subdirs.len())),
             );
 
-            for (idx, sub) in content.subdirs.iter().enumerate() {
+            let subdirs_y_start = 46.0_f32;
+            let first_sub = ((vis_top - subdirs_y_start).max(0.0) / 72.0).floor() as usize;
+            let last_sub = (((vis_bottom - subdirs_y_start).max(0.0) / 72.0).ceil() as usize)
+                .min(content.subdirs.len());
+            let first_sub = first_sub.min(last_sub);
+
+            if first_sub > 0 {
+                col = col.child(div().h(px((first_sub as f32 * 72.0 - 8.0).max(0.0))));
+            }
+
+            for idx in first_sub..last_sub {
+                let sub = &content.subdirs[idx];
                 let is_selected = kb_active && selected == idx;
                 let target = sub.path.clone();
                 col = col.child(
@@ -131,6 +149,11 @@ impl NixoGpuiPlayer {
                         )),
                 );
             }
+
+            let bottom_subs = content.subdirs.len() - last_sub;
+            if bottom_subs > 0 {
+                col = col.child(div().h(px((bottom_subs as f32 * 72.0 - 8.0).max(0.0))));
+            }
         }
 
         if !content.files.is_empty() {
@@ -147,12 +170,32 @@ impl NixoGpuiPlayer {
             }
 
             let offset = content.subdirs.len();
-            for (i, item) in content.files.iter().enumerate() {
+            let files_y_start = if content.subdirs.is_empty() {
+                0.0
+            } else {
+                46.0 + content.subdirs.len() as f32 * 72.0 + 48.0
+            };
+            let first_file = ((vis_top - files_y_start).max(0.0) / 108.0).floor() as usize;
+            let last_file = (((vis_bottom - files_y_start).max(0.0) / 108.0).ceil() as usize)
+                .min(content.files.len());
+            let first_file = first_file.min(last_file);
+
+            if first_file > 0 {
+                col = col.child(div().h(px((first_file as f32 * 108.0 - 8.0).max(0.0))));
+            }
+
+            for i in first_file..last_file {
+                let item = &content.files[i];
                 if item.kind == MediaKind::Video {
                     self.home_state.thumbnails.request(&item.path);
                 }
                 let is_selected = kb_active && selected == offset + i;
                 col = col.child(self.render_media_row(offset + i, item, is_selected, cx));
+            }
+
+            let bottom_files = content.files.len() - last_file;
+            if bottom_files > 0 {
+                col = col.child(div().h(px((bottom_files as f32 * 108.0 - 8.0).max(0.0))));
             }
         }
 

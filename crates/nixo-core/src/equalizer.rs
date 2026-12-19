@@ -25,6 +25,12 @@ impl VideoEqualizer {
     /// Aplica brilho, contraste, saturação e gama diretamente no buffer RGBA de 32 bits.
     /// Utiliza ponto fixo inteiro e LUT em cache para latência zero e 60 FPS fluídos.
     pub fn apply_to_rgba(&self, rgba: &mut [u8]) {
+        self.apply_to_pixels(rgba, false);
+    }
+
+    /// Aplica brilho, contraste, saturação e gama diretamente no buffer RGBA8 (`is_bgra = false`)
+    /// ou BGRA8 (`is_bgra = true`) de 32 bits.
+    pub fn apply_to_pixels(&self, pixels: &mut [u8], is_bgra: bool) {
         if self.is_default() {
             return;
         }
@@ -55,7 +61,7 @@ impl VideoEqualizer {
                 *val = gamma_lut[val_f.round() as usize];
             }
 
-            for chunk in rgba.as_chunks_mut::<4>().0 {
+            for chunk in pixels.as_chunks_mut::<4>().0 {
                 chunk[0] = single_lut[chunk[0] as usize];
                 chunk[1] = single_lut[chunk[1] as usize];
                 chunk[2] = single_lut[chunk[2] as usize];
@@ -77,19 +83,20 @@ impl VideoEqualizer {
         let b_b = (c * ((1.0 - s) * 0.114 + s) * 1024.0).round() as i32;
 
         let offset = ((128.0 * (1.0 - c) + b) * 1024.0).round() as i32;
+        let (r_idx, b_idx) = if is_bgra { (2, 0) } else { (0, 2) };
 
-        for chunk in rgba.as_chunks_mut::<4>().0 {
-            let r = chunk[0] as i32;
+        for chunk in pixels.as_chunks_mut::<4>().0 {
+            let r = chunk[r_idx] as i32;
             let g = chunk[1] as i32;
-            let b = chunk[2] as i32;
+            let b = chunk[b_idx] as i32;
 
             let nr = ((m_r * r + m_g * g + m_b * b + offset) >> 10).clamp(0, 255) as usize;
             let ng = ((g_r * r + g_g * g + g_b * b + offset) >> 10).clamp(0, 255) as usize;
             let nb = ((b_r * r + b_g * g + b_b * b + offset) >> 10).clamp(0, 255) as usize;
 
-            chunk[0] = gamma_lut[nr];
+            chunk[r_idx] = gamma_lut[nr];
             chunk[1] = gamma_lut[ng];
-            chunk[2] = gamma_lut[nb];
+            chunk[b_idx] = gamma_lut[nb];
         }
     }
 }
