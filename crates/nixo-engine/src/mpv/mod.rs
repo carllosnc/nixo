@@ -36,6 +36,8 @@ pub struct MpvBackend {
     frame_counter: u64,
     first_frame_pending: bool,
     pixel_buffer: Vec<u8>,
+    spare_buffer: Vec<u8>,
+    prefer_bgra: bool,
     cached_status: PlayerStatus,
     last_status_poll: Instant,
     status_dirty: bool,
@@ -146,6 +148,8 @@ impl MpvBackend {
                 frame_counter: 0,
                 first_frame_pending: false,
                 pixel_buffer: Vec::new(),
+                spare_buffer: Vec::new(),
+                prefer_bgra: false,
                 cached_status: PlayerStatus {
                     backend_name: "libmpv",
                     ..Default::default()
@@ -432,12 +436,16 @@ impl MediaBackend for MpvBackend {
 
         let stride: usize = (width as usize) * 4;
         let total_bytes = stride * (height as usize);
+        if self.pixel_buffer.capacity() < total_bytes && self.spare_buffer.capacity() >= total_bytes
+        {
+            std::mem::swap(&mut self.pixel_buffer, &mut self.spare_buffer);
+        }
         if self.pixel_buffer.len() != total_bytes {
-            self.pixel_buffer.resize(total_bytes, 255);
+            self.pixel_buffer.resize(total_bytes, 0);
         }
 
         let mut size_param: [c_int; 2] = [width as c_int, height as c_int];
-        let format_cstr = c"rgba";
+        let format_cstr = if self.prefer_bgra { c"bgra" } else { c"rgba" };
         let mut stride_param: usize = stride;
         let mut block_for_target_time: c_int = 0;
 
@@ -478,14 +486,28 @@ impl MediaBackend for MpvBackend {
         self.first_frame_pending = self.pending_seek.is_some();
         self.frame_counter += 1;
 
-        let mut out_buffer = std::mem::take(&mut self.pixel_buffer);
-        self.video_equalizer.apply_to_rgba(&mut out_buffer);
+        let mut out_buffer = std::mem::replace(
+            &mut self.pixel_buffer,
+            std::mem::take(&mut self.spare_buffer),
+        );
+        self.video_equalizer
+            .apply_to_pixels(&mut out_buffer, self.prefer_bgra);
         Some(VideoFrame {
             width,
             height,
             rgba: out_buffer,
             frame_id: self.frame_counter,
         })
+    }
+
+    fn recycle_video_buffer(&mut self, buffer: Vec<u8>) {
+        if buffer.capacity() > self.spare_buffer.capacity() {
+            self.spare_buffer = buffer;
+        }
+    }
+
+    fn set_prefer_bgra(&mut self, prefer_bgra: bool) {
+        self.prefer_bgra = prefer_bgra;
     }
 
     fn poll_preview_frame(&mut self, position: Duration) -> Option<VideoFrame> {

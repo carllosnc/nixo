@@ -184,9 +184,10 @@ impl HomeState {
     }
 
     /// Avança a interpolação suave do scroll (chamado no tick de 60 FPS).
-    pub fn tick_smooth_scroll(&mut self, dt: f32) {
+    /// Retorna `true` se houve alteração na posição do scroll.
+    pub fn tick_smooth_scroll(&mut self, dt: f32) -> bool {
         let Some(target) = self.scroll_target_y else {
-            return;
+            return false;
         };
         let max_scroll = f32::from(self.scroll_handle.max_offset().height).max(0.0);
         let clamped_target = target.clamp(0.0, max_scroll);
@@ -202,6 +203,7 @@ impl HomeState {
             let next = (current + diff * factor).clamp(0.0, max_scroll);
             self.scroll_handle.set_offset(point(px(0.0), px(-next)));
         }
+        true
     }
 
     pub fn breadcrumbs(&self) -> Vec<PathBuf> {

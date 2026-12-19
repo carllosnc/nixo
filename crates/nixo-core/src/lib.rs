@@ -333,6 +333,12 @@ pub trait MediaBackend: Send {
     /// Retorna `Some(VideoFrame)` apenas quando há um novo quadro para atualizar na GPU.
     fn poll_video_frame(&mut self, target_size: (u32, u32)) -> Option<VideoFrame>;
 
+    /// Devolve o buffer de pixels de um quadro já consumido para reutilização sem realocações.
+    fn recycle_video_buffer(&mut self, _buffer: Vec<u8>) {}
+
+    /// Configura se `poll_video_frame` deve entregar pixels em BGRA8 (ex: GPUI) em vez de RGBA8.
+    fn set_prefer_bgra(&mut self, _prefer_bgra: bool) {}
+
     /// Solicita uma miniatura de pré-visualização (ex: 160x90) para o instante `position` (hover na seekbar).
     /// Opera de forma não-bloqueante: dispara a busca em background e retorna a miniatura mais recente pronta.
     fn poll_preview_frame(&mut self, _position: Duration) -> Option<VideoFrame> {

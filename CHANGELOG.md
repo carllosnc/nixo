@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.1] - 2026-12-19
+
+### Changed
+- **Direct BGRA Video Output (`nixo-engine` / `nixo-gpui`)**: `MediaBackend::set_prefer_bgra` lets `libmpv` render `bgra` directly for GPUI (with channel-aware `VideoEqualizer::apply_to_pixels`), eliminating the per-frame CPU `RGBA -> BGRA` byte swap.
+- **Buffer Reuse & Zero-Fill (`nixo-engine`)**: Added `MediaBackend::recycle_video_buffer` and a spare pixel buffer in `MpvBackend`, and switched buffer resizing to `0` instead of `255`.
+- **Browser List Virtualization (`nixo-gpui`)**: Added viewport + overscan culling in `render_browser_view` so only visible and nearby rows render and request thumbnails, and raised `MAX_CACHED_VIDEOS` from `64` to `256`.
+- **Event-Driven Worker Wakeups (`nixo-engine`)**: Replaced `1–2 ms` busy-sleep loops in `ThumbnailService` and `PreviewWorker` with `thread::park_timeout` woken by libmpv's render update callback, and removed the `30 ms` post-stop delay.
+
+### Fixed
+- **Idle 60 FPS GPUI Repaints (`nixo-gpui`)**: `tick_state` now only calls `cx.notify()` during active playback, animations, state changes, or pending home loads, reducing idle polling to `250 ms` on Home and `100 ms` when paused.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

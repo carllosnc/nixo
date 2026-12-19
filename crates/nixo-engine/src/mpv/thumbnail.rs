@@ -19,7 +19,8 @@ use super::ffi::{
     MPV_FORMAT_DOUBLE, MPV_FORMAT_FLAG, MPV_FORMAT_INT64, MPV_RENDER_PARAM_API_TYPE,
     MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, MPV_RENDER_PARAM_INVALID, MPV_RENDER_PARAM_SW_FORMAT,
     MPV_RENDER_PARAM_SW_POINTER, MPV_RENDER_PARAM_SW_SIZE, MPV_RENDER_PARAM_SW_STRIDE,
-    MPV_RENDER_UPDATE_FRAME, MpvApi, MpvRenderContext, MpvRenderParam, on_mpv_render_update,
+    MPV_RENDER_UPDATE_FRAME, MpvApi, MpvRenderContext, MpvRenderParam, RenderWakeup,
+    on_mpv_render_update_wakeup,
 };
 
 /// Metadados e miniaturas de cenas extraídas assincronamente pelo worker do libmpv.
@@ -163,11 +164,14 @@ impl ThumbnailService {
                 return;
             }
 
-            let has_update = Arc::new(AtomicBool::new(false));
-            let cb_ctx = Arc::as_ptr(&has_update) as *mut c_void;
+            let wakeup = Arc::new(RenderWakeup {
+                has_update: AtomicBool::new(false),
+                thread: thread::current(),
+            });
+            let cb_ctx = Arc::as_ptr(&wakeup) as *mut c_void;
             (api.render_context_set_update_callback)(
                 render_ctx,
-                Some(on_mpv_render_update),
+                Some(on_mpv_render_update_wakeup),
                 cb_ctx,
             );
 
@@ -222,7 +226,7 @@ impl ThumbnailService {
                 );
 
                 let _ = (api.render_context_update)(render_ctx);
-                has_update.store(false, Ordering::Release);
+                wakeup.has_update.store(false, Ordering::Release);
 
                 // Arquivos puramente de áudio: lê apenas metadados e encerra sem buscar vídeo
                 if is_audio_file(&path) {
@@ -315,7 +319,7 @@ impl ThumbnailService {
                     let args = [c_stop.as_ptr(), ptr::null()];
                     let _ = (api.command)(handle, args.as_ptr());
                     let _ = (api.render_context_update)(render_ctx);
-                    has_update.store(false, Ordering::Release);
+                    wakeup.has_update.store(false, Ordering::Release);
                     continue;
                 }
 
@@ -334,7 +338,7 @@ impl ThumbnailService {
                     }
 
                     let _ = (api.render_context_update)(render_ctx);
-                    has_update.store(false, Ordering::Release);
+                    wakeup.has_update.store(false, Ordering::Release);
 
                     if let Ok(sec_cstr) = CString::new(format!("{target_sec:.1}")) {
                         let c_seek = c"seek";
@@ -348,13 +352,15 @@ impl ThumbnailService {
                         let _ = (api.command)(handle, args.as_ptr());
                     }
 
-                    let render_start = Instant::now();
+                    let render_deadline = Instant::now() + Duration::from_millis(600);
                     let mut rendered = false;
 
-                    while render_start.elapsed() < Duration::from_millis(600)
-                        && !shutdown.load(Ordering::Acquire)
-                    {
-                        if has_update.swap(false, Ordering::AcqRel) {
+                    while !shutdown.load(Ordering::Acquire) {
+                        let remaining = render_deadline.saturating_duration_since(Instant::now());
+                        if remaining.is_zero() {
+                            break;
+                        }
+                        if wakeup.has_update.swap(false, Ordering::AcqRel) {
                             let flags = (api.render_context_update)(render_ctx);
                             if (flags & MPV_RENDER_UPDATE_FRAME) != 0 {
                                 let mut tp: c_double = -1.0;
@@ -430,7 +436,7 @@ impl ThumbnailService {
                                 }
                             }
                         }
-                        thread::sleep(Duration::from_millis(2));
+                        thread::park_timeout(remaining.min(Duration::from_millis(20)));
                     }
 
                     if rendered
@@ -475,10 +481,10 @@ impl ThumbnailService {
                 let args = [c_stop.as_ptr(), ptr::null()];
                 let _ = (api.command)(handle, args.as_ptr());
                 let _ = (api.render_context_update)(render_ctx);
-                has_update.store(false, Ordering::Release);
-                thread::sleep(Duration::from_millis(30));
+                wakeup.has_update.store(false, Ordering::Release);
             }
 
+            (api.render_context_set_update_callback)(render_ctx, None, ptr::null_mut());
             (api.render_context_free)(render_ctx);
             (api.terminate_destroy)(handle);
         }

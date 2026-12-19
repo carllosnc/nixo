@@ -13,7 +13,7 @@ use image::{Frame, RgbaImage};
 use nixo_engine::{ThumbnailResult, ThumbnailService};
 use smallvec::smallvec;
 
-const MAX_CACHED_VIDEOS: usize = 64;
+const MAX_CACHED_VIDEOS: usize = 256;
 const MAX_UPLOADS_PER_FRAME: usize = 3;
 
 #[derive(Debug, Clone, Default)]
@@ -75,6 +75,7 @@ pub struct ThumbnailManager {
     requested: HashSet<PathBuf>,
     pending_uploads: Vec<ThumbnailResult>,
     access_order: Vec<PathBuf>,
+    in_flight: usize,
 }
 
 impl ThumbnailManager {
@@ -86,7 +87,12 @@ impl ThumbnailManager {
             requested: HashSet::new(),
             pending_uploads: Vec::new(),
             access_order: Vec::new(),
+            in_flight: 0,
         }
+    }
+
+    pub fn has_pending(&self) -> bool {
+        self.in_flight > 0 || !self.pending_uploads.is_empty()
     }
 
     pub fn get(&self, path: &Path) -> Option<Arc<RenderImage>> {
@@ -101,6 +107,7 @@ impl ThumbnailManager {
         if self.requested.insert(path.to_path_buf())
             && let Some(service) = &self.service
         {
+            self.in_flight += 1;
             service.request(path.to_path_buf());
         }
     }
@@ -111,6 +118,7 @@ impl ThumbnailManager {
         };
 
         while let Some(res) = service.try_recv() {
+            self.in_flight = self.in_flight.saturating_sub(1);
             if res.duration_secs.is_some() || res.width.is_some() || res.height.is_some() {
                 self.details.insert(
                     res.path.clone(),
