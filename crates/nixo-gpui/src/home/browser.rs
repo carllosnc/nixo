@@ -78,8 +78,13 @@ impl NixoGpuiPlayer {
                 col = col.child(div().h(px((first_sub as f32 * 72.0 - 8.0).max(0.0))));
             }
 
-            for idx in first_sub..last_sub {
-                let sub = &content.subdirs[idx];
+            for (idx, sub) in content
+                .subdirs
+                .iter()
+                .enumerate()
+                .take(last_sub)
+                .skip(first_sub)
+            {
                 let is_selected = kb_active && selected == idx;
                 let target = sub.path.clone();
                 col = col.child(
@@ -184,8 +189,13 @@ impl NixoGpuiPlayer {
                 col = col.child(div().h(px((first_file as f32 * 108.0 - 8.0).max(0.0))));
             }
 
-            for i in first_file..last_file {
-                let item = &content.files[i];
+            for (i, item) in content
+                .files
+                .iter()
+                .enumerate()
+                .take(last_file)
+                .skip(first_file)
+            {
                 if item.kind == MediaKind::Video {
                     self.home_state.thumbnails.request(&item.path);
                 }
